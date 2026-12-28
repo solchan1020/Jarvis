@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>J.A.R.V.I.S</title>
+<title>J.A.R.V.I.S v4</title>
 <meta name="claude:search" content="A voice-activated Jarvis HUD for phones and tablets. Say 자비스, then turn on the device, to part the black screen and reveal the front camera with a cyan holographic overlay.">
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" rel="stylesheet">
@@ -61,7 +61,7 @@ h1{grid-area:1/1;font:400 clamp(20px,6.4vmin,46px) Michroma,sans-serif;color:#ea
     <path d="M5 200h60M335 200h60M200 5v40M200 355v40"/>
   </svg>
   <div class="p t l">시간<b id="time">--:--</b><span id="date"></span></div>
-  <div class="p t rt">전원<b id="bat">ONLINE</b>J.A.R.V.I.S</div>
+  <div class="p t rt">전원<b id="bat">ONLINE</b>J.A.R.V.I.S v4</div>
   <div class="p bt l">카메라<b>전면</b></div>
   <svg class="mini bt" style="right:14px" viewBox="0 0 100 100" fill="none" stroke="#35e0ff">
     <circle cx="50" cy="50" r="46" stroke-width="3"/><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="14"/><path d="M4 50h92M50 4v92"/>
@@ -73,7 +73,7 @@ h1{grid-area:1/1;font:400 clamp(20px,6.4vmin,46px) Michroma,sans-serif;color:#ea
 <svg viewBox="0 0 100 180" fill="#35e0ff22" stroke="#35e0ff"><path d="M40 8h20l5 14-7 14H42l-7-14zM28 40h44l-8 44H36zM24 42 12 90l9 3 13-40zM76 42l12 48-9 3-13-40zM36 88h13l-3 40-12-2zM51 88h13l2 38-12 2zM34 130l11 2-4 40H29zM55 132l11-2 5 42H59z"/><path d="m50 48 9 6v10l-9 6-9-6V54z" fill="#35e0ff"/></svg>
 <div>배터리<b id="pw"></b>연료<b id="fu"></b>파손도<b id="dm"></b></div></div>
 <div id="mapbox" class="p"><div id="map"></div></div>
-<div id="bar"><button data-c="wake">자비스</button><button data-c="map">지도</button><button data-c="hand">손 인식</button><button data-c="suitup">suit up</button><button data-c="suitoff">suit off</button><button data-c="close">닫기</button></div>
+<div id="bar"><button data-c="wake">자비스</button><button data-c="map">지도</button><button data-c="hand">손 인식</button><button data-c="suitup">suit up</button><button data-c="suitoff">suit off</button><button id="snd">소리 테스트</button><button data-c="close">닫기</button></div>
 <div class="door" id="dl"></div><div class="door" id="dr"></div>
 
 <div id="core" class="layer" role="button" tabindex="0" aria-label="자비스">
@@ -96,13 +96,20 @@ let stage='off', rec=null, talking=false, voiceOk=!!SR, starting=false;
 
 function speak(text,done){
   talking=true; try{rec&&rec.abort()}catch(e){}
-  let ended=false;
+  let ended=false,began=false;
   const end=()=>{if(ended)return;ended=true;talking=false;done&&done()};
-  if(!window.speechSynthesis)return end();
-  const u=new SpeechSynthesisUtterance(text), v=speechSynthesis.getVoices();
-  u.voice=v.find(x=>/Daniel|Arthur|UK English Male/i.test(x.name))||v.find(x=>x.lang.replace('_','-')==='en-GB')||null;
-  u.lang='en-GB';u.pitch=.85;u.rate=.95;u.onend=u.onerror=end;
-  speechSynthesis.cancel();speechSynthesis.speak(u);setTimeout(end,3500);
+  const S=window.speechSynthesis;
+  if(!S){msg.textContent='이 브라우저는 음성 출력을 지원하지 않아요. Chrome에서 열어 주세요';return setTimeout(end,1500)}
+  const say=()=>{
+    const u=window.lastU=new SpeechSynthesisUtterance(text);
+    u.lang='en-US';u.pitch=.85;u.rate=.95;u.volume=1;
+    u.onstart=()=>began=true;u.onend=end;
+    u.onerror=e=>{if(e.error!=='interrupted'&&e.error!=='canceled')msg.textContent='음성 출력 오류: '+e.error;end()};
+    S.resume();S.speak(u);
+  };
+  if(S.speaking||S.pending){S.cancel();setTimeout(say,120)}else setTimeout(say,120);
+  setTimeout(()=>{if(!began&&!ended){S.cancel();setTimeout(say,100)}},1200);
+  setTimeout(end,4000);
 }
 
 function listen(){
@@ -165,7 +172,8 @@ function run(c){
   if(c==='hand'){$('mapbox').style.display='none';handOn()}
   if(c==='close'){$('mapbox').style.display='none';handOff()}
 }
-document.querySelectorAll('#bar button').forEach(b=>b.onclick=()=>run(b.dataset.c));
+$('snd').onclick=()=>{speechSynthesis.cancel();speechSynthesis.speak(window.lastU=new SpeechSynthesisUtterance('Yes sir'))};
+document.querySelectorAll('#bar button[data-c]').forEach(b=>b.onclick=()=>run(b.dataset.c));
 
 let map,me;
 function showMap(){
@@ -222,8 +230,8 @@ function frame(){
   requestAnimationFrame(frame);
 }
 
-const sc=$('suit'),x=sc.getContext('2d');
-let pose,poseLoad,suit=0,prog=0,prev=0,looping=false,parts=[],seen=0,power=100,fuel=100;
+const sc=$('suit');
+let pose,poseLoad,suit=0,prog=0,prev=0,looping=false,seen=0,power=100,fuel=100,T,R,scene,view,P3={},light,lastLight=0;
 function loadPose(){
   return poseLoad||(poseLoad=(async()=>{
     const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -232,75 +240,86 @@ function loadPose(){
       baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'}});
   })().catch(e=>{poseLoad=null;throw e}));
 }
+async function init3D(){
+  if(R)return;
+  T=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+  R=new T.WebGLRenderer({canvas:sc,alpha:true,antialias:true});
+  R.setPixelRatio(Math.min(2,devicePixelRatio));R.toneMapping=T.ACESFilmicToneMapping;
+  scene=new T.Scene();view=new T.OrthographicCamera(0,1,1,0,1,8000);view.position.z=4000;
+  const c=document.createElement('canvas');c.width=256;c.height=128;const g2=c.getContext('2d');
+  const gr=g2.createLinearGradient(0,0,0,128);gr.addColorStop(0,'#fff');gr.addColorStop(.45,'#567');gr.addColorStop(1,'#111');
+  g2.fillStyle=gr;g2.fillRect(0,0,256,128);g2.fillStyle='#fff';g2.fillRect(40,20,30,50);g2.fillRect(180,30,16,40);
+  const env=new T.CanvasTexture(c);env.mapping=T.EquirectangularReflectionMapping;env.colorSpace=T.SRGBColorSpace;scene.environment=env;
+  light=new T.DirectionalLight('#fff',2);light.position.set(.4,1,1);scene.add(light);
+  const mat=(color,o)=>new T.MeshStandardMaterial({color,metalness:.9,roughness:.28,side:2,...o});
+  const A=mat('#9fb4c4'),B=mat('#1d3a57'),G=mat('#7ff0ff',{emissive:'#35e0ff',emissiveIntensity:2});
+  const lathe=(pts,m)=>new T.Mesh(new T.LatheGeometry(pts.map(q=>new T.Vector2(q[0],q[1])),32),m);
+  const add=(name,o,...kids)=>{const gp=new T.Group();gp.add(...kids);gp.visible=false;scene.add(gp);P3[name]={g:gp,o}};
+  const ring=(r,y,m=G)=>{const t=new T.Mesh(new T.TorusGeometry(r,.035,8,32),m);t.rotation.x=Math.PI/2;t.position.y=y;return t};
+  const ball=(m,x=0,y=0,z=0,sx=1,sy=1,sz=1)=>{const b=new T.Mesh(new T.SphereGeometry(1,32,20),m);b.position.set(x,y,z);b.scale.set(sx,sy,sz);return b};
+  [['shin',1],['thigh',2],['upper',5],['fore',6]].forEach(([n,o])=>['L','R'].forEach(d=>add(n+d,o,
+    lathe([[.75,0],[1,.08],[1.12,.3],[.95,.62],[.78,.92],[.85,1]],n==='upper'?B:A),ring(.98,.1,B),ring(.84,.9,G),ball(B,0,0,0,.8,.12,.8))));
+  ['L','R'].forEach(d=>{add('boot'+d,0,ball(B,0,.5,0,1,.62,1),ring(.9,.3));add('hand'+d,7,ball(A,0,.45,0,.9,.6,.7),ring(.7,.1));add('pad'+d,5,ball(A,0,0,0,1,.85,1),ring(.95,-.2,B))});
+  const core=new T.Mesh(new T.OctahedronGeometry(.13),G);core.position.set(0,.74,.62);core.scale.z=.4;
+  add('torso',4,lathe([[.62,0],[.66,.2],[.6,.38],[.86,.62],[1,.82],[.8,.97],[.3,1.04]],A),ring(.66,.2,B),ring(.62,.38,B),ring(.64,.05),core);
+  add('hips',3,lathe([[.5,-.22],[.85,0],[.66,.3]],B),ring(.84,0,A));
+  const visor=new T.Mesh(new T.SphereGeometry(1.03,32,6,Math.PI*.18,Math.PI*.64,Math.PI*.42,Math.PI*.12),G);
+  add('head',8,ball(A),visor,ball(B,0,-.62,.2,.78,.45,.88),ball(B,-.95,0,0,.18,.34,.34),ball(B,.95,0,0,.18,.34,.34));
+}
 async function suitUp(){
-  suit=1;msg.textContent='슈트를 불러오는 중…';
-  try{await loadPose()}catch(e){suit=0;msg.textContent='동작 인식 모듈을 불러오지 못했어요';return}
+  suit=1;msg.textContent='3D 슈트를 불러오는 중…';
+  try{await Promise.all([loadPose(),init3D()])}catch(e){suit=0;msg.textContent='슈트를 불러오지 못했어요';return}
   if(!suit)return;
   msg.textContent='몸 전체가 보이도록 뒤로 서 주세요';setTimeout(()=>msg.textContent='',3500);
   $('stat').style.display='flex';
   if(!looping){looping=true;prev=performance.now();suitFrame()}
 }
 function suitOff(){if(suit){suit=-1;msg.textContent='슈트 해제 중'}}
-function build(lm){
-  const W=sc.width,H=sc.height,w=cam.videoWidth,h=cam.videoHeight,k=Math.max(W/w,H/h);
-  const P=lm.map(q=>[W-(q.x*w*k+(W-w*k)/2),q.y*h*k+(H-h*k)/2]);
-  const ok=(...i)=>i.every(n=>(lm[n].visibility??1)>.5);
-  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-  const sw=Math.hypot(P[11][0]-P[12][0],P[11][1]-P[12][1]),out=[];
-  const limb=(i,j,a,b,o)=>{
-    if(!ok(i,j))return;
-    const A=mix(P[i],P[j],.08),B=mix(P[i],P[j],.92),d=Math.hypot(B[0]-A[0],B[1]-A[1])||1,nx=-(B[1]-A[1])/d*sw,ny=(B[0]-A[0])/d*sw,M=mix(A,B,.4);
-    out.push({o,pts:[[A[0]+nx*a,A[1]+ny*a],[M[0]+nx*a*1.15,M[1]+ny*a*1.15],[B[0]+nx*b,B[1]+ny*b],[B[0]-nx*b,B[1]-ny*b],[M[0]-nx*a*1.15,M[1]-ny*a*1.15],[A[0]-nx*a,A[1]-ny*a]]});
-  };
-  limb(27,31,.1,.08,0);limb(28,32,.1,.08,0);
-  limb(25,27,.16,.11,1);limb(26,28,.16,.11,1);
-  limb(23,25,.22,.15,2);limb(24,26,.22,.15,2);
+let sm=null;
+function update(lm){
+  const W=innerWidth,H=innerHeight,w=cam.videoWidth,h=cam.videoHeight,k=Math.max(W/w,H/h);
+  const raw=lm.map(q=>new T.Vector3(W-(q.x*w*k+(W-w*k)/2),H-(q.y*h*k+(H-h*k)/2),-q.z*w*k*.7));
+  sm=sm?sm.map((v,i)=>v.lerp(raw[i],.55)):raw;
+  const P=sm,ok=(...i)=>i.every(n=>(lm[n].visibility??1)>.5),mid=(a,b)=>a.clone().add(b).multiplyScalar(.5);
+  const sw=P[11].distanceTo(P[12]),Y=new T.Vector3(0,1,0);
+  const place=(n,pos,q,sx,sy,sz)=>{const a=P3[n],t=Math.min(1,Math.max(0,prog*3-a.o*.25)),e=1-(1-t)**3;
+    a.g.visible=t>0;a.g.position.copy(pos);a.g.position.x+=(pos.x<W/2?-1:1)*(1-e)*W*.6;a.g.position.z+=(1-e)*300;
+    a.g.quaternion.copy(q);a.g.rotateY((1-e)*5);a.g.scale.set(sx,sy,sz)};
+  const limb=(n,i,j,r,len=1)=>{if(!ok(i,j))return;const d=P[j].clone().sub(P[i]),l=d.length();
+    place(n,P[i],new T.Quaternion().setFromUnitVectors(Y,d.normalize()),r*sw,l*len,r*sw)};
+  for(const a in P3)P3[a].g.visible=false;
+  [['L',11,13,15,19,23,25,27,31],['R',12,14,16,20,24,26,28,32]].forEach(([d,sh,el,wr,ix,hp,kn,an,ft])=>{
+    limb('upper'+d,sh,el,.16);limb('fore'+d,el,wr,.135);limb('hand'+d,wr,ix,.11,1.3);
+    limb('thigh'+d,hp,kn,.22);limb('shin'+d,kn,an,.16);limb('boot'+d,an,ft,.14,1.1);
+    if(ok(sh))place('pad'+d,P[sh],new T.Quaternion(),sw*.22,sw*.2,sw*.22);
+  });
+  const basis=(x,y,z)=>new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
   if(ok(11,12)){
-    const L=P[11],R=P[12],hl=ok(23,24),hL=hl?P[23]:[L[0],L[1]+sw*1.4],hR=hl?P[24]:[R[0],R[1]+sw*1.4];
-    const T=(u,v)=>mix(mix(L,R,u),mix(hL,hR,u),v);
-    out.push({o:3,pts:[T(.15,.78),T(.85,.78),T(1.05,1),T(.5,1.14),T(-.05,1)]});
-    out.push({o:4,core:T(.5,.28),r:sw*.11,pts:[T(-.1,-.04),T(.3,-.1),T(.5,.04),T(.7,-.1),T(1.1,-.04),T(.92,.42),T(.8,.74),T(.2,.74),T(.08,.42)]});
-  }
-  limb(11,13,.15,.11,5);limb(12,14,.15,.11,5);
-  limb(13,15,.12,.09,6);limb(14,16,.12,.09,6);
-  limb(15,19,.09,.07,7);limb(16,20,.09,.07,7);
-  if(ok(0)){
-    const [cx,cy]=P[0],r=Math.max(Math.hypot(P[7][0]-P[8][0],P[7][1]-P[8][1])*.72,sw*.2);
-    const at=a=>a.map(q=>[cx+q[0]*r,cy+q[1]*r]);
-    out.push({o:8,visor:at([[-.85,-.3],[.85,-.3],[.65,.05],[0,.18],[-.65,.05]]),pts:at([[-.45,-1.35],[.45,-1.35],[1.05,-.6],[.95,.55],[.4,1.15],[-.4,1.15],[-.95,.55],[-1.05,-.6]])});
-  }
-  return out;
-}
-function poly(pts){x.beginPath();pts.forEach((q,i)=>x[i?'lineTo':'moveTo'](...q));x.closePath()}
-function draw(){
-  x.clearRect(0,0,sc.width,sc.height);
-  for(const a of parts){
-    const t=Math.min(1,Math.max(0,prog*3-a.o*.25)),e=1-(1-t)**3;
-    if(!t)continue;
-    const cx=a.pts.reduce((n,q)=>n+q[0],0)/a.pts.length,cy=a.pts.reduce((n,q)=>n+q[1],0)/a.pts.length;
-    x.save();x.globalAlpha=e;
-    x.translate(cx+(cx<sc.width/2?-1:1)*(1-e)*sc.width*.5,cy-(1-e)*80);x.rotate((1-e)*2);x.translate(-cx,-cy);
-    const f=x.createLinearGradient(cx-60,cy-60,cx+60,cy+60);
-    f.addColorStop(0,'#d7f3ff');f.addColorStop(.35,'#4d7894');f.addColorStop(1,'#0c2233');
-    x.fillStyle=f;x.strokeStyle='#35e0ff';x.lineWidth=2;x.shadowColor='#35e0ff';x.shadowBlur=t<1?24:8;
-    poly(a.pts);x.fill();x.stroke();
-    x.shadowBlur=0;x.lineWidth=1;x.globalAlpha=e*.6;
-    poly(a.pts.map(q=>[cx+(q[0]-cx)*.68,cy+(q[1]-cy)*.68]));x.stroke();x.globalAlpha=e;
-    x.fillStyle='#7ff0ff';x.shadowBlur=16;
-    if(a.visor){poly(a.visor);x.fill()}
-    if(a.core){const [u,v]=a.core,r=a.r;poly([[u,v-r],[u+r,v-r/2],[u+r,v+r/2],[u,v+r],[u-r,v+r/2],[u-r,v-r/2]]);x.fill()}
-    x.restore();
+    const top=mid(P[11],P[12]),hips=ok(23,24)?mid(P[23],P[24]):top.clone().add(new T.Vector3(0,-sw*1.45,0));
+    const up=top.clone().sub(hips),len=up.length();up.normalize();
+    let x=P[11].clone().sub(P[12]).normalize();if(x.x<0)x.negate();
+    const z=x.clone().cross(up).normalize();x=up.clone().cross(z);
+    const q=basis(x,up,z);
+    place('torso',hips,q,sw*.56,len*1.05,sw*.36);place('hips',hips,q,sw*.45,sw*.6,sw*.32);
+    if(ok(0,7,8)){
+      const ears=mid(P[7],P[8]),r=Math.max(P[7].distanceTo(P[8])*.68,sw*.21);
+      const f=P[0].clone().sub(ears);f.y*=.3;f.z=Math.max(f.z,r*.4);f.normalize();
+      const right=new T.Vector3(0,1,0).cross(f).normalize(),u=f.clone().cross(right);
+      place('head',ears,basis(right,u,f),r,r*1.25,r*1.05);
+    }
   }
 }
+const lc=document.createElement('canvas');lc.width=lc.height=8;const lg=lc.getContext('2d',{willReadFrequently:true});
 function suitFrame(){
   const now=performance.now(),dt=Math.min(.1,(now-prev)/1000);prev=now;
   prog=Math.min(1,Math.max(0,prog+suit*dt/(suit>0?3:2)));
-  if(suit<0&&!prog){suit=0;looping=false;parts=[];x.clearRect(0,0,sc.width,sc.height);$('stat').style.display='none';msg.textContent='';return}
+  if(suit<0&&!prog){suit=0;looping=false;sm=null;R.clear();$('stat').style.display='none';msg.textContent='';return}
+  const W=innerWidth,H=innerHeight;R.setSize(W,H,false);view.right=W;view.top=H;view.updateProjectionMatrix();
   if(cam.videoWidth){
-    sc.width=innerWidth;sc.height=innerHeight;
     const lm=pose.detectForVideo(cam,now).landmarks[0];
-    if(lm){parts=build(lm);seen=now}else if(now-seen>600)parts=[];
-    draw();
+    if(lm){update(lm);seen=now}else if(now-seen>600)for(const a in P3)P3[a].g.visible=false;
+    if(now-lastLight>500){lastLight=now;lg.drawImage(cam,0,0,8,8);const d=lg.getImageData(0,0,8,8).data;let v=0;for(let i=0;i<d.length;i+=4)v+=d[i]+d[i+1]+d[i+2];R.toneMappingExposure=.45+v/(64*765)*1.3}
+    R.render(scene,view);
   }
   power=Math.max(5,power-dt*.05);fuel=Math.max(5,fuel-dt*.08);
   $('pw').textContent=Math.round(power)+'%';$('fu').textContent=Math.round(fuel)+'%';$('dm').textContent='0%';
@@ -310,7 +329,7 @@ function suitFrame(){
 async function start(){
   if(starting)return;starting=true;
   msg.textContent='권한을 확인하는 중…';
-  if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(' '));
+  if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance('System ready'));
   try{
     const s=await navigator.mediaDevices.getUserMedia({video:true});
     s.getTracks().forEach(t=>t.stop());
