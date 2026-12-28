@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>J.A.R.V.I.S</title>
+<meta name="claude:search" content="A voice-activated Jarvis HUD for phones and tablets. Say 자비스, then turn on the device, to part the black screen and reveal the front camera with a cyan holographic overlay.">
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--c:#35e0ff;--d:#0b7896;--a:#ffb938;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#000;color:var(--c);font:500 14px Rajdhani,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+video,.layer{position:fixed;inset:0;width:100%;height:100%}
+video{object-fit:cover;transform:scaleX(-1)}
+.door{position:fixed;top:0;bottom:0;width:50.2%;background:#000;z-index:2;transition:transform 1.6s cubic-bezier(.75,0,.2,1) .35s}
+#dl{left:0}#dr{right:0}
+.door:after{content:"";position:absolute;top:0;bottom:0;width:2px;background:var(--c);box-shadow:0 0 24px 4px var(--c);opacity:0;transition:opacity .3s}
+#dl:after{right:0}#dr:after{left:0}
+.on .door:after{opacity:1}
+.on #dl{transform:translateX(-102%)}.on #dr{transform:translateX(102%)}
+#core{z-index:3;display:grid;place-items:center;transition:opacity 1.2s,transform 1.4s,filter 1.2s}
+.on #core{opacity:0;transform:scale(1.5);filter:blur(8px);pointer-events:none}
+.ring{width:min(92vw,70vh);grid-area:1/1;filter:drop-shadow(0 0 6px var(--c))}
+.ring g{transform-origin:center;transform-box:view-box;animation:spin 30s linear infinite}
+.ring g.r{animation-direction:reverse;animation-duration:18s}
+.listen .ring g{animation-duration:5s}
+@keyframes spin{to{transform:rotate(360deg)}}
+h1{grid-area:1/1;font:400 clamp(20px,6.4vmin,46px) Michroma,sans-serif;color:#eaffff;text-shadow:0 0 14px var(--c);letter-spacing:.06em;z-index:1}
+#msg{position:fixed;z-index:5;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));text-align:center;font-size:17px;text-shadow:0 0 8px #000,0 0 4px #000}
+#hud{z-index:1;opacity:0;transition:opacity 1s 1.5s;pointer-events:none}
+.on #hud{opacity:1}
+.p{position:absolute;background:#00141c99;border:1px solid var(--d);padding:8px 12px;box-shadow:inset 0 0 14px #35e0ff33;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.p b{display:block;font-size:24px;line-height:1.1;color:#eaffff}
+.t{top:calc(14px + env(safe-area-inset-top,0px))}.l{left:14px}.rt{right:14px;text-align:right}
+.bt{bottom:calc(52px + env(safe-area-inset-bottom,0px))}
+#hud svg.ret{position:absolute;left:50%;top:50%;width:min(80vw,62vh);transform:translate(-50%,-50%);opacity:.45}
+.mini{position:absolute;width:84px}
+#hands{z-index:1;pointer-events:none}
+#mapbox{position:fixed;z-index:4;left:50%;top:50%;width:min(92vw,900px);height:62vh;transform:translate(-50%,-50%);display:none;padding:8px}
+#map{width:100%;height:100%;background:#00141c}
+#map .leaflet-tile{filter:invert(1) grayscale(1) brightness(.8) sepia(1) hue-rotate(140deg) saturate(4)}
+#bar{position:fixed;z-index:5;left:0;right:0;bottom:calc(52px + env(safe-area-inset-bottom,0px));display:none;justify-content:center;gap:8px}
+.on #bar{display:flex}
+#bar button{font:700 15px Rajdhani,sans-serif;color:var(--c);background:#00141ccc;border:1px solid var(--d);padding:8px 14px}
+.on .p.bt,.on .mini.bt{bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+
+<canvas id="hands" class="layer"></canvas>
+<div id="hud" class="layer">
+  <svg class="ring ret" viewBox="0 0 400 400" fill="none" stroke="#35e0ff">
+    <g><circle cx="200" cy="200" r="185" stroke-width="2" stroke-dasharray="180 40 60 40"/></g>
+    <g class="r"><circle cx="200" cy="200" r="168" stroke-width="8" stroke-dasharray="2 9"/></g>
+    <path d="M5 200h60M335 200h60M200 5v40M200 355v40"/>
+  </svg>
+  <div class="p t l">시간<b id="time">--:--</b><span id="date"></span></div>
+  <div class="p t rt">전원<b id="bat">ONLINE</b>J.A.R.V.I.S</div>
+  <div class="p bt l">카메라<b>전면</b></div>
+  <svg class="mini bt" style="right:14px" viewBox="0 0 100 100" fill="none" stroke="#35e0ff">
+    <circle cx="50" cy="50" r="46" stroke-width="3"/><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="14"/><path d="M4 50h92M50 4v92"/>
+    <path d="M50 50 50 4A46 46 0 0 1 90 27Z" fill="#35e0ff66" stroke="none"><animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="3s" repeatCount="indefinite"/></path>
+  </svg>
+</div>
+
+<div id="mapbox" class="p"><div id="map"></div></div>
+<div id="bar"><button data-c="wake">자비스</button><button data-c="map">지도</button><button data-c="hand">손 인식</button><button data-c="close">닫기</button></div>
+<div class="door" id="dl"></div><div class="door" id="dr"></div>
+
+<div id="core" class="layer" role="button" tabindex="0" aria-label="자비스">
+  <svg class="ring" viewBox="0 0 400 400" fill="none" stroke="#35e0ff">
+    <g><circle cx="200" cy="200" r="190" stroke-width="3" stroke-dasharray="300 30 90 30"/>
+       <circle cx="200" cy="200" r="178" stroke-width="10" stroke-dasharray="1 17" opacity=".7"/></g>
+    <g class="r"><circle cx="200" cy="200" r="155" stroke-width="22" stroke-dasharray="420 70 150 340" opacity=".35"/>
+       <circle cx="200" cy="200" r="139" stroke="#ffb938" stroke-width="3" stroke-dasharray="150 724"/></g>
+    <g><circle cx="200" cy="200" r="128" stroke-width="6" stroke-dasharray="240 20 120 30"/></g>
+    <circle cx="200" cy="200" r="116" stroke="#0b7896"/>
+  </svg>
+  <h1>J.A.R.V.I.S</h1>
+</div>
+<div id="msg" aria-live="polite">화면을 터치해 시작하세요</div>
+
+<script>
+const $=id=>document.getElementById(id), body=document.body, msg=$('msg'), cam=$('cam');
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let stage='off', rec=null, talking=false, voiceOk=!!SR, starting=false;
+
+const clips={'Yes sir':new Audio('yes.mp3'),'Welcome sir':new Audio('welcome.mp3')};
+let voice=null;
+function pickVoice(){
+  if(!window.speechSynthesis)return;
+  const score=v=>(/^en/i.test(v.lang)?0:-100)+(/natural|neural|premium|enhanced|siri/i.test(v.name+v.voiceURI)?8:0)
+    +(/en[-_]GB/i.test(v.lang)?4:0)+(/daniel|arthur|male(?!.*female)|ryan/i.test(v.name)&&!/female/i.test(v.name)?3:0)+(v.localService?1:0);
+  voice=speechSynthesis.getVoices().slice().sort((x,y)=>score(y)-score(x))[0]||null;
+}
+pickVoice();window.speechSynthesis&&(speechSynthesis.onvoiceschanged=pickVoice);
+function speak(text,done){
+  talking=true;let ended=false;
+  const end=()=>{if(ended)return;ended=true;setTimeout(()=>{talking=false;done&&done()},150)};
+  const tts=()=>{
+    if(!window.speechSynthesis)return end();
+    const u=new SpeechSynthesisUtterance(text);
+    if(voice){u.voice=voice;u.lang=voice.lang}else u.lang='en-GB';
+    u.rate=1.05;u.onend=u.onerror=end;
+    if(speechSynthesis.speaking)speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  };
+  const c=clips[text];
+  if(c&&!c.error){c.currentTime=0;c.onended=end;c.play().catch(tts)}else tts();
+  setTimeout(end,3000);
+}
+
+function listen(){
+  if(!voiceOk||talking||stage==='off'||stage==='busy'||document.hidden)return;
+  try{rec&&rec.abort()}catch(e){}
+  const r=rec=new SR();
+  r.lang=stage==='command'?'en-US':'ko-KR';
+  r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
+  let used=0;
+  r.onresult=e=>{
+    if(r!==rec||talking)return;
+    let s='';
+    for(let i=Math.max(used,e.resultIndex);i<e.results.length;i++)for(const a of e.results[i])s+=' '+a.transcript;
+    s=s.toLowerCase().replace(/[\s.]/g,'');
+    if(stage==='wake'&&/자비스|쟈비스|자비쓰|jarvis/.test(s))wake();
+    else if(stage==='command'&&/(turn|ton|torn)(on|in)(the|a)?devi|onthedevice/.test(s))open_();
+    else if(stage==='on'||stage==='await'){
+      const c=/지도|맵|map/.test(s)?'map':/(핸드|hand|헨드)(컨트롤|control|콘트롤)/.test(s)?'hand':/닫아|닫기|꺼줘|close|클로즈/.test(s)?'close':/자비스|쟈비스|자비쓰|jarvis/.test(s)?'wake':null;
+      if(c&&(c!=='wake'||stage==='on')){used=e.results.length;run(c)}
+    }
+  };
+  r.onerror=e=>{
+    if(/not-allowed|service-not-allowed|audio-capture/.test(e.error)){voiceOk=false;manual()}
+  };
+  r.onend=()=>{if(r===rec)setTimeout(()=>{if(r===rec)listen()},300)};
+  try{r.start()}catch(e){}
+}
+
+function manual(){
+  msg.textContent='음성인식을 쓸 수 없어요. '+(stage==='wake'?'원을 터치하면 "자비스"':'원을 터치하면 "turn on the device"')+'로 처리합니다';
+}
+function prompt_(t){voiceOk?(msg.textContent=t,listen()):manual()}
+
+function wake(){
+  stage='busy';body.classList.add('listen');msg.textContent='Yes sir';
+  speak('Yes sir',()=>{stage='command';prompt_('"turn on the device"라고 말하세요')});
+}
+
+async function open_(){
+  stage='busy';try{rec&&rec.abort()}catch(e){}
+  try{
+    cam.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+    await cam.play().catch(()=>{});
+  }catch(e){
+    stage='command';msg.textContent='카메라를 켤 수 없어요. Safari나 Chrome에서 카메라를 허용한 뒤 원을 터치하세요';return;
+  }
+  stage='on';msg.textContent='';body.classList.add('on');
+  setTimeout(()=>{msg.textContent='Welcome sir';speak('Welcome sir',()=>setTimeout(()=>msg.textContent='',2000))},1500);
+}
+
+function run(c){
+  if(stage!=='on'&&stage!=='await')return;
+  if(c==='wake'){stage='busy';msg.textContent='Yes sir';speak('Yes sir',()=>{stage='await';msg.textContent='명령 대기 중: 지도, hand control, 닫아';listen()});return}
+  stage='on';msg.textContent='';
+  if(c==='map')showMap();
+  if(c==='hand'){$('mapbox').style.display='none';handOn()}
+  if(c==='close'){$('mapbox').style.display='none';handOff()}
+}
+document.querySelectorAll('#bar button').forEach(b=>b.onclick=()=>run(b.dataset.c));
+
+let map,me;
+function showMap(){
+  handOff();
+  if(!window.L){msg.textContent='지도를 불러오지 못했어요';return}
+  msg.textContent='현재 위치를 찾는 중…';
+  navigator.geolocation.getCurrentPosition(p=>{
+    const at=[p.coords.latitude,p.coords.longitude];
+    $('mapbox').style.display='block';msg.textContent='';
+    if(!map){
+      map=L.map('map');
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+      me=L.circleMarker(at,{radius:10,color:'#35e0ff',fillOpacity:.8}).addTo(map);
+    }
+    me.setLatLng(at);map.invalidateSize();map.setView(at,16);
+  },()=>msg.textContent='위치를 확인할 수 없어요. 위치 권한을 허용해 주세요',{enableHighAccuracy:true,timeout:10000});
+}
+
+const cv=$('hands'),g=cv.getContext('2d');
+let model,loading,handActive=false,last=-1;
+function loadModel(){
+  return loading||(loading=(async()=>{
+    const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const v=await import(base+'/vision_bundle.mjs');
+    const files=await v.FilesetResolver.forVisionTasks(base+'/wasm');
+    model=await v.HandLandmarker.createFromOptions(files,{runningMode:'VIDEO',numHands:2,
+      baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'}});
+  })().catch(e=>{loading=null;throw e}));
+}
+async function handOn(){
+  if(handActive)return;handActive=true;msg.textContent='손 인식을 준비하는 중…';
+  try{await loadModel()}catch(e){handActive=false;msg.textContent='손 인식 모듈을 불러오지 못했어요';return}
+  if(!handActive)return;msg.textContent='손을 화면에 보여주세요';frame();
+}
+function handOff(){handActive=false;g.clearRect(0,0,cv.width,cv.height)}
+function frame(){
+  if(!handActive)return;
+  if(cam.videoWidth&&cam.currentTime!==last){
+    last=cam.currentTime;
+    const W=cv.width=innerWidth,H=cv.height=innerHeight,w=cam.videoWidth,h=cam.videoHeight,k=Math.max(W/w,H/h);
+    for(const lm of model.detectForVideo(cam,performance.now()).landmarks){
+      const P=lm.map(q=>[W-(q.x*w*k+(W-w*k)/2),q.y*h*k+(H-h*k)/2]);
+      const path=ids=>{g.beginPath();ids.forEach((i,n)=>g[n?'lineTo':'moveTo'](...P[i]))};
+      const dot=(x,y,r)=>{g.beginPath();g.arc(x,y,r,0,7)};
+      g.strokeStyle='#1e9bff';g.shadowColor='#35e0ff';g.shadowBlur=12;g.lineWidth=3;
+      path([0,1,5,9,13,17]);g.closePath();g.stroke();
+      [[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]].forEach(f=>{path(f);g.stroke()});
+      g.fillStyle='#1e9bff';[4,8,12,16,20].forEach(i=>{dot(...P[i],8);g.fill()});
+      const c=[0,5,9,13,17].reduce((a,i)=>[a[0]+P[i][0]/5,a[1]+P[i][1]/5],[0,0]);
+      const r=Math.hypot(P[9][0]-P[0][0],P[9][1]-P[0][1])*.22;
+      dot(...c,r);g.stroke();dot(...c,r*.4);g.stroke();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+async function start(){
+  if(starting)return;starting=true;
+  Object.values(clips).forEach(c=>{c.muted=true;c.play().then(()=>{c.pause();c.muted=false}).catch(()=>c.muted=false)});
+  msg.textContent='권한을 확인하는 중…';
+  if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(' '));
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:true});
+    s.getTracks().forEach(t=>t.stop());
+  }catch(e){}
+  stage='wake';starting=false;prompt_('"자비스"라고 불러주세요');
+}
+
+function tap(){
+  if(stage==='off')start();
+  else if(stage==='wake')wake();
+  else if(stage==='command')open_();
+}
+$('core').onclick=tap;
+$('core').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')tap()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)listen()});
+
+function tick(){
+  const n=new Date();
+  $('time').textContent=n.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});
+  $('date').textContent=n.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
+}
+tick();setInterval(tick,1000);
+navigator.getBattery&&navigator.getBattery().then(b=>{
+  const f=()=>$('bat').textContent=Math.round(b.level*100)+'%';f();b.onlevelchange=f;
+}).catch(()=>{});
+</script>
+</body>
+</html>
